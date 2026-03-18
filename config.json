@@ -1,0 +1,14 @@
+{
+  "port": 8080,
+  "adminPort": 8081,
+  "mapSize": 50,
+  "mapSeed": null,
+  "maxPlayers": 8,
+  "stepInterval": 5,
+  "fogOfWar": true,
+  "fogRadius": 4,
+  "victoryCondition": "ffa",
+  "scenario": "castle",
+  "modsDir": "./mods",
+  "adminPassword": ""
+}

@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CodeHex Admin Panel</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: #0a0a1a; color: #e0e0e0; padding: 20px;
+  }
+  .header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 16px 24px; background: #16213e; border-radius: 10px;
+    margin-bottom: 20px;
+  }
+  .header h1 { font-size: 20px; color: #e94560; }
+  .header .status-badge {
+    padding: 6px 16px; border-radius: 20px; font-size: 13px; font-weight: 700;
+  }
+  .status-running { background: #1b4332; color: #52b788; }
+  .status-paused { background: #5a3e00; color: #ffc107; }
+  .status-stopped { background: #3d0000; color: #e94560; }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: #16213e; border-radius: 10px; padding: 20px;
+    border: 1px solid #1a2744;
+  }
+  .card h2 {
+    font-size: 13px; text-transform: uppercase; color: #888;
+    letter-spacing: 1px; margin-bottom: 14px; padding-bottom: 8px;
+    border-bottom: 1px solid #1a2744;
+  }
+  .stat-row { display: flex; justify-content: space-between; padding: 6px 0; font-size: 14px; }
+  .stat-label { color: #888; }
+  .stat-value { font-weight: 600; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; color: #888; padding: 8px 6px; border-bottom: 1px solid #1a2744; }
+  td { padding: 8px 6px; border-bottom: 1px solid #0f1a30; }
+  tr:hover td { background: #0f3460; }
+  .connected { color: #52b788; }
+  .disconnected { color: #e94560; }
+  .dead { color: #666; }
+
+  .btn {
+    padding: 8px 16px; border: none; border-radius: 6px;
+    cursor: pointer; font-size: 13px; font-weight: 600;
+    transition: opacity 0.2s;
+  }
+  .btn:hover { opacity: 0.85; }
+  .btn-primary { background: #e94560; color: white; }
+  .btn-success { background: #52b788; color: white; }
+  .btn-warning { background: #ffc107; color: #1a1a2e; }
+  .btn-danger { background: #dc3545; color: white; }
+  .btn-secondary { background: #333; color: #ccc; }
+  .btn-sm { padding: 4px 10px; font-size: 12px; }
+
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .speed-controls { display: flex; gap: 6px; align-items: center; }
+  .speed-controls label { font-size: 13px; color: #888; }
+
+  .broadcast-row { display: flex; gap: 8px; margin-top: 10px; }
+  .broadcast-row input {
+    flex: 1; padding: 8px 12px; border-radius: 6px; border: 1px solid #333;
+    background: #0f3460; color: #e0e0e0; font-size: 13px; outline: none;
+  }
+
+  .config-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .config-field label { display: block; font-size: 12px; color: #888; margin-bottom: 4px; }
+  .config-field input, .config-field select {
+    width: 100%; padding: 6px 10px; border-radius: 4px; border: 1px solid #333;
+    background: #0f3460; color: #e0e0e0; font-size: 13px; outline: none;
+  }
+
+  .logs {
+    max-height: 300px; overflow-y: auto; font-family: 'Courier New', monospace;
+    font-size: 12px; background: #0a0a1a; padding: 10px; border-radius: 6px;
+  }
+  .log-entry { padding: 3px 0; border-bottom: 1px solid #111; }
+  .log-step { color: #e94560; }
+  .log-time { color: #555; }
+  .log-msg { color: #ccc; }
+
+  .full-width { grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>CodeHex Admin Panel</h1>
+  <span class="status-badge status-stopped" id="statusBadge">Loading...</span>
+</div>
+
+<div class="grid">
+  <!-- Server Status -->
+  <div class="card">
+    <h2>Server Status</h2>
+    <div class="stat-row"><span class="stat-label">Status</span><span class="stat-value" id="sStatus">-</span></div>
+    <div class="stat-row"><span class="stat-label">Step</span><span class="stat-value" id="sStep">0</span></div>
+    <div class="stat-row"><span class="stat-label">Players</span><span class="stat-value" id="sPlayers">0/8</span></div>
+    <div class="stat-row"><span class="stat-label">Uptime</span><span class="stat-value" id="sUptime">00:00:00</span></div>
+    <div class="stat-row"><span class="stat-label">Scenario</span><span class="stat-value" id="sScenario">-</span></div>
+    <div class="stat-row"><span class="stat-label">Map Size</span><span class="stat-value" id="sMap">-</span></div>
+    <div class="stat-row"><span class="stat-label">Step Interval</span><span class="stat-value" id="sInterval">-</span></div>
+  </div>
+
+  <!-- Controls -->
+  <div class="card">
+    <h2>Controls</h2>
+    <div class="controls">
+      <button class="btn btn-success" onclick="api('resume')">Resume</button>
+      <button class="btn btn-warning" onclick="api('pause')">Pause</button>
+      <button class="btn btn-secondary" onclick="api('step')">Step x1</button>
+      <button class="btn btn-danger" onclick="confirmRestart()">Restart Game</button>
+    </div>
+    <div class="speed-controls">
+      <label>Speed:</label>
+      <button class="btn btn-sm btn-secondary" onclick="setSpeed(1000)">1s</button>
+      <button class="btn btn-sm btn-secondary" onclick="setSpeed(3000)">3s</button>
+      <button class="btn btn-sm btn-secondary" onclick="setSpeed(5000)">5s</button>
+      <button class="btn btn-sm btn-secondary" onclick="setSpeed(10000)">10s</button>
+    </div>
+    <div class="broadcast-row">
+      <input type="text" id="broadcastMsg" placeholder="Broadcast message to all players...">
+      <button class="btn btn-primary" onclick="broadcast()">Send</button>
+    </div>
+  </div>
+
+  <!-- Players -->
+  <div class="card full-width">
+    <h2>Players</h2>
+    <table>
+      <thead>
+        <tr><th>Name</th><th>Status</th><th>Units</th><th>Buildings</th><th>Score</th><th>Actions</th></tr>
+      </thead>
+      <tbody id="playersTable">
+        <tr><td colspan="6" style="text-align:center;color:#666">No players</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Config Editor -->
+  <div class="card">
+    <h2>Config Editor</h2>
+    <div class="config-grid">
+      <div class="config-field">
+        <label>Map Size</label>
+        <input type="number" id="cfgMapSize" value="50">
+      </div>
+      <div class="config-field">
+        <label>Max Players</label>
+        <input type="number" id="cfgMaxPlayers" value="8">
+      </div>
+      <div class="config-field">
+        <label>Step Interval (s)</label>
+        <input type="number" id="cfgStepInterval" value="5">
+      </div>
+      <div class="config-field">
+        <label>Fog Radius</label>
+        <input type="number" id="cfgFogRadius" value="4">
+      </div>
+      <div class="config-field">
+        <label>Scenario</label>
+        <select id="cfgScenario"></select>
+      </div>
+      <div class="config-field">
+        <label>Victory</label>
+        <select id="cfgVictory">
+          <option value="ffa">FFA</option>
+          <option value="score">Score</option>
+          <option value="domination">Domination</option>
+          <option value="endless">Endless</option>
+        </select>
+      </div>
+    </div>
+    <button class="btn btn-primary" style="margin-top:14px;width:100%" onclick="saveConfig()">Save Config</button>
+    <div style="font-size:11px;color:#666;margin-top:6px">Changes apply on next game restart</div>
+  </div>
+
+  <!-- Logs -->
+  <div class="card">
+    <h2>Server Logs</h2>
+    <div class="logs" id="logsContainer">
+      <div style="color:#555">Loading logs...</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API_BASE = '';
+let refreshTimer = null;
+
+async function fetchJSON(url, opts) {
+  const res = await fetch(API_BASE + url, opts);
+  return res.json();
+}
+
+async function api(action) {
+  await fetch(API_BASE + '/api/' + action, { method: 'POST' });
+  refresh();
+}
+
+async function setSpeed(ms) {
+  await fetch(API_BASE + '/api/speed', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ interval: ms }),
+  });
+  refresh();
+}
+
+async function broadcast() {
+  const msg = document.getElementById('broadcastMsg').value.trim();
+  if (!msg) return;
+  await fetch(API_BASE + '/api/broadcast', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: msg }),
+  });
+  document.getElementById('broadcastMsg').value = '';
+  refresh();
+}
+
+async function kickPlayer(id) {
+  if (!confirm('Kick this player?')) return;
+  await fetch(API_BASE + '/api/kick', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ playerId: id }),
+  });
+  refresh();
+}
+
+function confirmRestart() {
+  if (confirm('Restart the game? All progress will be lost.')) {
+    api('restart');
+  }
+}
+
+async function saveConfig() {
+  const config = {
+    mapSize: parseInt(document.getElementById('cfgMapSize').value),
+    maxPlayers: parseInt(document.getElementById('cfgMaxPlayers').value),
+    stepInterval: parseInt(document.getElementById('cfgStepInterval').value),
+    fogRadius: parseInt(document.getElementById('cfgFogRadius').value),
+    scenario: document.getElementById('cfgScenario').value,
+    victoryCondition: document.getElementById('cfgVictory').value,
+  };
+  await fetch(API_BASE + '/api/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(config),
+  });
+  refresh();
+}
+
+async function refresh() {
+  try {
+    // Status
+    const status = await fetchJSON('/api/status');
+    document.getElementById('sStep').textContent = status.step;
+    document.getElementById('sPlayers').textContent = status.players + '/' + status.maxPlayers;
+    document.getElementById('sUptime').textContent = status.uptime;
+    document.getElementById('sScenario').textContent = status.scenario;
+    document.getElementById('sMap').textContent = status.mapSize + 'r';
+    document.getElementById('sInterval').textContent = (status.stepInterval / 1000) + 's';
+
+    const badge = document.getElementById('statusBadge');
+    if (status.paused) {
+      document.getElementById('sStatus').textContent = 'Paused';
+      badge.textContent = 'Paused';
+      badge.className = 'status-badge status-paused';
+    } else if (status.running) {
+      document.getElementById('sStatus').textContent = 'Running';
+      badge.textContent = 'Running';
+      badge.className = 'status-badge status-running';
+    } else {
+      document.getElementById('sStatus').textContent = 'Stopped';
+      badge.textContent = 'Stopped';
+      badge.className = 'status-badge status-stopped';
+    }
+
+    // Players
+    const players = await fetchJSON('/api/players');
+    const tbody = document.getElementById('playersTable');
+    if (players.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#666">No players</td></tr>';
+    } else {
+      tbody.innerHTML = players.map(p => {
+        const statusCls = !p.alive ? 'dead' : (p.connected ? 'connected' : 'disconnected');
+        const statusText = !p.alive ? 'Dead' : (p.connected ? 'Online' : 'Offline');
+        return '<tr>' +
+          '<td>' + esc(p.name) + '</td>' +
+          '<td class="' + statusCls + '">' + statusText + '</td>' +
+          '<td>' + p.units + '</td>' +
+          '<td>' + p.buildings + '</td>' +
+          '<td>' + p.score + '</td>' +
+          '<td><button class="btn btn-sm btn-danger" onclick="kickPlayer(\'' + p.id + '\')">Kick</button></td>' +
+          '</tr>';
+      }).join('');
+    }
+
+    // Logs
+    const logs = await fetchJSON('/api/logs');
+    const logsEl = document.getElementById('logsContainer');
+    if (logs.length === 0) {
+      logsEl.innerHTML = '<div style="color:#555">No logs yet</div>';
+    } else {
+      logsEl.innerHTML = logs.slice(-50).reverse().map(l =>
+        '<div class="log-entry">' +
+          '<span class="log-step">[Step ' + l.step + ']</span> ' +
+          '<span class="log-time">' + (l.time || '') + '</span> ' +
+          '<span class="log-msg">' + esc(l.msg) + '</span>' +
+        '</div>'
+      ).join('');
+    }
+
+    // Config
+    const config = await fetchJSON('/api/config');
+    document.getElementById('cfgMapSize').value = config.mapSize || 50;
+    document.getElementById('cfgMaxPlayers').value = config.maxPlayers || 8;
+    document.getElementById('cfgStepInterval').value = config.stepInterval || 5;
+    document.getElementById('cfgFogRadius').value = config.fogRadius || 4;
+    if (config.victoryCondition) {
+      document.getElementById('cfgVictory').value = config.victoryCondition;
+    }
+
+    // Scenarios for dropdown
+    const scenarios = await fetchJSON('/api/scenarios');
+    const sel = document.getElementById('cfgScenario');
+    if (sel.options.length === 0 || sel.options.length !== scenarios.length) {
+      sel.innerHTML = scenarios.map(s =>
+        '<option value="' + s + '"' + (s === config.scenario ? ' selected' : '') + '>' + s + '</option>'
+      ).join('');
+    }
+  } catch (e) {
+    console.error('Refresh error:', e);
+  }
+}
+
+function esc(s) {
+  const d = document.createElement('div');
+  d.textContent = s || '';
+  return d.innerHTML;
+}
+
+// Auto-refresh every 2 seconds
+refresh();
+refreshTimer = setInterval(refresh, 2000);
+</script>
+</body>
+</html>
